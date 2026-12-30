@@ -1,15 +1,17 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Crosshair } from "lucide-react";
 import JournalPage from "./JournalPage";
+import LivePage from "./LivePage";
 import { RollingNumber, useCrosshair, usePauseInBackground } from "./motion";
 import RatingChart from "./RatingChart";
 import RatingLadder from "./RatingLadder";
 import RatingPage, { RatingForm } from "./RatingPage";
 import RoundStrip, { StripKey } from "./RoundStrip";
-import { AppData, formatDate, formatNumber, loadData, MAPS, newId, ratingSummary, ROLES, RoundEntry, saveData, signed, topMistakes } from "./storage";
+import { AppData, formatDate, formatNumber, loadData, MAPS, newId, ratingSummary, ROLES, RoundEntry, saveData, signed, topMistakes, Update } from "./storage";
 import { tierIndex, tierOf } from "./tiers";
+import { useLive } from "./useLive";
 
-const TABS = ["Overview", "Rating", "Journal", "AI Coach", "Settings"] as const;
+const TABS = ["Overview", "Live", "Rating", "Journal", "AI Coach", "Settings"] as const;
 type Tab = (typeof TABS)[number];
 type Win = { title: string; rating: number };
 
@@ -24,10 +26,16 @@ export default function App() {
   const summary = ratingSummary(data);
   const tier = tierOf(summary.current);
 
-  function update(next: AppData) {
-    setData(next);
-    setSaveFailed(!saveData(next));
-  }
+  // The ref always holds the newest data, because CS2 can log a round at any moment.
+  const latest = useRef(data);
+  const update: Update = useCallback(change => {
+    latest.current = change(latest.current);
+    setData(latest.current);
+    setSaveFailed(!saveData(latest.current));
+  }, []);
+  const link = useLive(latest, update, () => { if (tab === "Overview") go("Live"); });
+  const inMatch = link.online && link.live.status === "live";
+
   function go(next: Tab) {
     setBack(TABS.indexOf(next) < TABS.indexOf(tab));
     setTab(next);
@@ -35,7 +43,8 @@ export default function App() {
   }
   function addRating(rating: number) {
     const before = summary.current;
-    update({ ...data, ratings: [...data.ratings, { id: newId(), date: new Date().toISOString(), rating }] });
+    const entry = { id: newId(), date: new Date().toISOString(), rating };
+    update(d => ({ ...d, ratings: [...d.ratings, entry] }));
     if (!data.ratings.length) return;
     if (tierIndex(rating) > tierIndex(before)) setWin({ title: `${tierOf(rating).name} tier`, rating });
     else if (before < data.goal && rating >= data.goal) setWin({ title: "Target reached", rating });
@@ -43,10 +52,11 @@ export default function App() {
 
   return (
     <div className="app" style={{ "--tier": tier.color } as React.CSSProperties}>
-      <Nav tab={tab} go={go} player={`${data.role}, ${data.mainMap}`} />
+      <Nav tab={tab} go={go} inMatch={inMatch} player={`${data.role}, ${data.mainMap}`} />
       {saveFailed && <div className="save-warning" role="alert">Your last change could not be saved. It will be lost when the app closes.</div>}
       <main key={tab} className={back ? "from-left" : "from-right"}>
         {tab === "Overview" && <Overview data={data} go={go} addRating={addRating} />}
+        {tab === "Live" && <LivePage data={data} update={update} addRating={addRating} link={link} />}
         {tab === "Rating" && <RatingPage data={data} update={update} addRating={addRating} />}
         {tab === "Journal" && <JournalPage data={data} update={update} />}
         {tab === "AI Coach" && <Coach data={data} go={go} />}
@@ -57,7 +67,7 @@ export default function App() {
   );
 }
 
-function Nav({ tab, go, player }: { tab: Tab; go: (t: Tab) => void; player: string }) {
+function Nav({ tab, go, player, inMatch }: { inMatch: boolean; tab: Tab; go: (t: Tab) => void; player: string }) {
   const nav = useRef<HTMLElement>(null);
   const [bar, setBar] = useState({ left: 0, width: 0 });
   useLayoutEffect(() => {
@@ -69,14 +79,14 @@ function Nav({ tab, go, player }: { tab: Tab; go: (t: Tab) => void; player: stri
     document.fonts?.ready.then(measure);
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [tab]);
+  }, [tab, inMatch]);
 
   return (
     <div className="topbar">
       <div className="brand"><Crosshair size={22} strokeWidth={2.4} /> CS2 Coach</div>
       <nav ref={nav}>
         <i className="nav-bar" style={{ transform: `translateX(${bar.left}px) skewX(-14deg)`, width: bar.width }} />
-        {TABS.map(t => <button key={t} aria-current={tab === t ? "page" : undefined} onClick={() => go(t)}>{t}</button>)}
+        {TABS.map(t => <button key={t} aria-current={tab === t ? "page" : undefined} onClick={() => go(t)}>{t}{t === "Live" && inMatch && <i className="on-air" title="Match in progress" />}</button>)}
       </nav>
       <button className="player" onClick={() => go("Settings")} title="Change in Settings">{player}</button>
     </div>
@@ -146,7 +156,7 @@ function Overview({ data, go, addRating }: { data: AppData; go: (t: Tab) => void
             </dl>
           </>}
         </section>
-        <p className="privacy">Everything you enter stays on this PC. The app does not connect to CS2 or to an AI service.</p>
+        <p className="privacy">Everything you enter stays on this PC. Nothing is sent online or to an AI service.</p>
       </div>
     </>
   );
@@ -158,21 +168,21 @@ function Coach({ data, go }: { data: AppData; go: (t: Tab) => void }) {
     <div className="page coach">
       <div className="sight" aria-hidden="true"><i /><i /><i /><i /><b /></div>
       <h1>The AI coach isn't connected yet</h1>
-      <p>It comes in a later version, after gameplay capture works. Nothing is uploaded today.</p>
+      <p>It comes in a later version and will use the matches you track live. Nothing is uploaded today.</p>
       <p>{mistakes.length ? <>For now, your most common tag is <strong>{mistakes[0].tag}</strong>, in {mistakes[0].count} {mistakes[0].count === 1 ? "round" : "rounds"}.</> : "For now, log your rounds. Your most common mistakes show up on the Overview page."}</p>
       <button className="button primary" onClick={() => go("Journal")}><span>Log a round</span></button>
     </div>
   );
 }
 
-function SettingsPage({ data, update }: { data: AppData; update: (d: AppData) => void }) {
+function SettingsPage({ data, update }: { data: AppData; update: Update }) {
   return (
     <div className="page settings">
       <header className="page-head"><div><h1>Settings</h1><p>Changes save automatically.</p></div></header>
-      <NumberField id="set-goal" label="Target Premier rating" value={data.goal} onChange={goal => update({ ...data, goal })} />
-      <NumberField id="set-start" label="Starting rating" hint="Used until you add your first rating." value={data.startRating} onChange={startRating => update({ ...data, startRating })} />
-      <div className="group"><span className="label">Main map</span><div className="chips">{MAPS.map(m => <button type="button" className="chip" key={m} aria-pressed={data.mainMap === m} onClick={() => update({ ...data, mainMap: m })}>{m}</button>)}</div></div>
-      <div className="group"><span className="label">Role</span><div className="chips">{ROLES.map(r => <button type="button" className="chip" key={r} aria-pressed={data.role === r} onClick={() => update({ ...data, role: r })}>{r}</button>)}</div></div>
+      <NumberField id="set-goal" label="Target Premier rating" value={data.goal} onChange={goal => update(d => ({ ...d, goal }))} />
+      <NumberField id="set-start" label="Starting rating" hint="Used until you add your first rating." value={data.startRating} onChange={startRating => update(d => ({ ...d, startRating }))} />
+      <div className="group"><span className="label">Main map</span><div className="chips">{MAPS.map(m => <button type="button" className="chip" key={m} aria-pressed={data.mainMap === m} onClick={() => update(d => ({ ...d, mainMap: m }))}>{m}</button>)}</div></div>
+      <div className="group"><span className="label">Role</span><div className="chips">{ROLES.map(r => <button type="button" className="chip" key={r} aria-pressed={data.role === r} onClick={() => update(d => ({ ...d, role: r }))}>{r}</button>)}</div></div>
     </div>
   );
 }

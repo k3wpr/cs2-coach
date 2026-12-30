@@ -3,7 +3,7 @@ import { Trash2 } from "lucide-react";
 import { RollingNumber } from "./motion";
 import RatingChart from "./RatingChart";
 import RatingLadder from "./RatingLadder";
-import { AppData, formatDate, formatNumber, ratingSummary, signed } from "./storage";
+import { AppData, formatDate, formatNumber, ratingSummary, signed, Update } from "./storage";
 
 export function RatingForm({ addRating, placeholder, id }: { addRating: (n: number) => void; placeholder: number; id: string }) {
   const [value, setValue] = useState("");
@@ -25,13 +25,13 @@ export function RatingForm({ addRating, placeholder, id }: { addRating: (n: numb
   );
 }
 
-export default function RatingPage({ data, update, addRating }: { data: AppData; update: (d: AppData) => void; addRating: (n: number) => void }) {
+export default function RatingPage({ data, update, addRating }: { data: AppData; update: Update; addRating: (n: number) => void }) {
   const s = ratingSummary(data);
   const [leaving, setLeaving] = useState("");
 
   function remove(id: string) {
     setLeaving(id);
-    setTimeout(() => { update({ ...data, ratings: data.ratings.filter(r => r.id !== id) }); setLeaving(""); }, 220);
+    setTimeout(() => { update(d => ({ ...d, ratings: d.ratings.filter(r => r.id !== id) })); setLeaving(""); }, 220);
   }
 
   return (

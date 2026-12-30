@@ -10,7 +10,27 @@ export type RoundEntry = {
   won: boolean;
   tags: string[];
   note: string;
+  // Filled in only for rounds logged live from CS2.
+  matchId?: string;
+  kills?: number;
+  died?: boolean;
+  diedAt?: number; // seconds into the round
 };
+
+export type MatchEntry = {
+  id: string;
+  date: string;
+  map: string;
+  mine: number;
+  theirs: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  finished: boolean;
+};
+
+// Pages pass a function, so a round logged live at the same moment is never overwritten.
+export type Update = (change: (d: AppData) => AppData) => void;
 
 export type AppData = {
   startRating: number;
@@ -19,6 +39,7 @@ export type AppData = {
   role: string;
   ratings: RatingEntry[];
   rounds: RoundEntry[];
+  matches: MatchEntry[];
 };
 
 export const MAPS = ["Mirage", "Dust II", "Inferno", "Ancient", "Anubis", "Nuke", "Train"];
@@ -34,7 +55,8 @@ const defaults: AppData = {
   mainMap: "Mirage",
   role: "Rifler",
   ratings: [],
-  rounds: []
+  rounds: [],
+  matches: []
 };
 
 export function loadData(): AppData {
@@ -43,7 +65,7 @@ export function loadData(): AppData {
     raw = localStorage.getItem(KEY);
     if (!raw) return defaults;
     const data = { ...defaults, ...JSON.parse(raw) };
-    if (!Array.isArray(data.ratings) || !Array.isArray(data.rounds)) throw new Error("bad data");
+    if (!Array.isArray(data.ratings) || !Array.isArray(data.rounds) || !Array.isArray(data.matches)) throw new Error("bad data");
     return data;
   } catch {
     // Keep a copy of unreadable data so it is not lost when new data is saved.

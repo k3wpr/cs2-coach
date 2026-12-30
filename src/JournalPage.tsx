@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Check } from "lucide-react";
 import { DeleteButton } from "./RatingPage";
 import RoundStrip, { StripKey } from "./RoundStrip";
-import { AppData, formatDate, GOOD_TAGS, MAPS, newId, RoundEntry, TAGS } from "./storage";
+import { AppData, formatDate, GOOD_TAGS, MAPS, newId, RoundEntry, TAGS, Update } from "./storage";
 
 // The rounds of the match being logged: walk back until the round number stops going down.
 function currentMatch(rounds: RoundEntry[], next: number) {
@@ -12,7 +12,7 @@ function currentMatch(rounds: RoundEntry[], next: number) {
   return rounds.slice(i);
 }
 
-export default function JournalPage({ data, update }: { data: AppData; update: (d: AppData) => void }) {
+export default function JournalPage({ data, update }: { data: AppData; update: Update }) {
   const last = data.rounds[data.rounds.length - 1];
   const [map, setMap] = useState(last?.map ?? data.mainMap);
   const [round, setRound] = useState(last ? last.round + 1 : 1);
@@ -32,14 +32,15 @@ export default function JournalPage({ data, update }: { data: AppData; update: (
   function clear() { setWon(null); setTags([]); setNote(""); }
   function save() {
     if (won === null) return;
-    update({ ...data, rounds: [...data.rounds, { id: newId(), date: new Date().toISOString(), map, round, side, won, tags, note: note.trim() }] });
+    const entry: RoundEntry = { id: newId(), date: new Date().toISOString(), map, round, side, won, tags, note: note.trim() };
+    update(d => ({ ...d, rounds: [...d.rounds, entry] }));
     setSaved(round);
     setRound(round + 1);
     clear();
   }
   function remove(id: string) {
     setLeaving(id);
-    setTimeout(() => { update({ ...data, rounds: data.rounds.filter(x => x.id !== id) }); setLeaving(""); }, 220);
+    setTimeout(() => { update(d => ({ ...d, rounds: d.rounds.filter(x => x.id !== id) })); setLeaving(""); }, 220);
   }
 
   const match = currentMatch(data.rounds, round);
@@ -48,7 +49,7 @@ export default function JournalPage({ data, update }: { data: AppData; update: (
   return (
     <div className="page">
       <header className="page-head">
-        <div><h1>Round {round}</h1><p>Pick Won or Lost, add anything you noticed, then save.</p></div>
+        <div><h1>Round {round}</h1><p>Log a round by hand. Matches tracked on the Live page appear below on their own.</p></div>
         <button type="button" className="button" onClick={() => { setRound(1); clear(); }}><span>New match</span></button>
       </header>
 
