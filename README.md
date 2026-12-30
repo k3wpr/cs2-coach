@@ -1,4 +1,4 @@
-# CS2 Coach — Phase 1
+# CS2 Coach — Phase 2
 
 A Windows desktop application foundation for a personal Counter-Strike 2 coaching companion.
 
@@ -9,7 +9,9 @@ A Windows desktop application foundation for a personal Counter-Strike 2 coachin
 - Minimal professional esports dashboard
 - Editable player profile (Premier rating, target rating, main map, role)
 - Overview, Sessions, AI Coach, and Settings navigation
-- Local-only demonstration data
+- Premier rating history with a progress chart and goal
+- Round-end journal with quick tags and notes
+- Entries saved on this PC (no cloud)
 
 ## Not included yet
 
@@ -45,13 +47,13 @@ Installers are generated under:
 
 ## Notes
 
-- The profile settings are currently held in application state and reset when the app closes. Persistent SQLite storage is planned for a subsequent foundation update.
-- The dashboard's example priorities are illustrative coaching prompts, not analysis of a real match.
+- Data is stored in the app's local web storage on this PC. There is no backup or export yet.
+- Ratings and rounds are typed in by hand. The dashboard focus list counts the tags you pick.
 - No game files are modified and no game process memory is read.
 
 ## Build the Windows installer with GitHub Actions
 
-The repository includes a GitHub Actions workflow at `.github/workflows/build-windows.yml`.
+The repository includes a GitHub Actions workflow at `.github/workflows/main.yml`.
 
 1. Create a new repository on GitHub (a private repository is fine).
 2. Extract this project ZIP on your PC.
@@ -71,4 +73,4 @@ The repository includes a GitHub Actions workflow at `.github/workflows/build-wi
 6. Extract that artifact. The NSIS `.exe` installer (and MSI, if produced) will be inside.
 
 You can also start a build manually from **Actions → Build CS2 Coach for Windows → Run workflow**.
-The artifact is retained by GitHub for 14 days. This workflow builds the current Phase 1 prototype; it does not add CS2 capture or cloud-AI features.
+The artifact is retained by GitHub for 14 days. This workflow builds the current prototype; it does not add CS2 capture or cloud-AI features.
