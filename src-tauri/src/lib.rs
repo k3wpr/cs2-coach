@@ -1,3 +1,5 @@
+mod capture;
+mod coach;
 mod gsi;
 
 use std::path::PathBuf;
@@ -72,7 +74,12 @@ fn disconnect_cs2(app: AppHandle) -> Result<(), String> {
 pub fn run() {
     tauri::Builder::default()
         .manage(Listener { error: OnceLock::new(), token: OnceLock::new() })
-        .invoke_handler(tauri::generate_handler![live_status, connect_cs2, disconnect_cs2])
+        .manage(capture::Watcher::default())
+        .invoke_handler(tauri::generate_handler![
+            live_status, connect_cs2, disconnect_cs2,
+            capture::watch_start, capture::watch_stop, capture::watch_mark, capture::last_seen,
+            coach::has_key, coach::save_key, coach::forget_key, coach::ask
+        ])
         .setup(|app| {
             let handle = app.handle().clone();
             let listener = app.state::<Listener>();
