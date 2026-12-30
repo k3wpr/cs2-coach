@@ -6,9 +6,10 @@ A Windows desktop application foundation for a personal Counter-Strike 2 coachin
 
 - Tauri 2 desktop shell
 - React + TypeScript interface
-- Minimal professional esports dashboard
+- Animated interface whose colour follows your Premier rating tier
+- Looping animation pauses when the app is in the background
 - Editable player profile (Premier rating, target rating, main map, role)
-- Overview, Sessions, AI Coach, and Settings navigation
+- Overview, Rating, Journal, AI Coach, and Settings pages
 - Premier rating history with a progress chart and goal
 - Round-end journal with quick tags and notes
 - Entries saved on this PC (no cloud)
