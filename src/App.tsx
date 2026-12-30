@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Crosshair } from "lucide-react";
+import CoachPage from "./CoachPage";
 import JournalPage from "./JournalPage";
 import LivePage from "./LivePage";
 import { RollingNumber, useCrosshair, usePauseInBackground } from "./motion";
@@ -7,8 +8,10 @@ import RatingChart from "./RatingChart";
 import RatingLadder from "./RatingLadder";
 import RatingPage, { RatingForm } from "./RatingPage";
 import RoundStrip, { StripKey } from "./RoundStrip";
-import { AppData, formatDate, formatNumber, loadData, MAPS, newId, ratingSummary, ROLES, RoundEntry, saveData, signed, topMistakes, Update } from "./storage";
+import { AppData, formatDate, formatNumber, loadData, MAPS, newId, ratingSummary, realRounds, ROLES, RoundEntry, saveData, signed, topMistakes, Update } from "./storage";
 import { tierIndex, tierOf } from "./tiers";
+import { rankedInProgress } from "./tracker";
+import { useCoach } from "./useCoach";
 import { useLive } from "./useLive";
 
 const TABS = ["Overview", "Live", "Rating", "Journal", "AI Coach", "Settings"] as const;
@@ -33,7 +36,8 @@ export default function App() {
     setData(latest.current);
     setSaveFailed(!saveData(latest.current));
   }, []);
-  const link = useLive(latest, update, () => { if (tab === "Overview") go("Live"); });
+  const coach = useCoach(latest, update, data.rankedShots);
+  const link = useLive(latest, update, () => coach.wanted.current.practice, coach.follow, coach.unlock, () => { if (tab === "Overview") go("Live"); });
   const inMatch = link.online && link.live.status === "live";
 
   function go(next: Tab) {
@@ -56,10 +60,10 @@ export default function App() {
       {saveFailed && <div className="save-warning" role="alert">Your last change could not be saved. It will be lost when the app closes.</div>}
       <main key={tab} className={back ? "from-left" : "from-right"}>
         {tab === "Overview" && <Overview data={data} go={go} addRating={addRating} />}
-        {tab === "Live" && <LivePage data={data} update={update} addRating={addRating} link={link} />}
+        {tab === "Live" && <LivePage data={data} update={update} addRating={addRating} link={link} coach={coach} openCoach={() => go("AI Coach")} />}
         {tab === "Rating" && <RatingPage data={data} update={update} addRating={addRating} />}
         {tab === "Journal" && <JournalPage data={data} update={update} />}
-        {tab === "AI Coach" && <Coach data={data} go={go} />}
+        {tab === "AI Coach" && <CoachPage data={data} update={update} coach={coach} locked={rankedInProgress(link.live, link.online)} goLive={() => go("Live")} />}
         {tab === "Settings" && <SettingsPage data={data} update={update} />}
       </main>
       {win && <Celebrate win={win} done={() => setWin(null)} />}
@@ -96,10 +100,11 @@ function Nav({ tab, go, player, inMatch }: { inMatch: boolean; tab: Tab; go: (t:
 function Overview({ data, go, addRating }: { data: AppData; go: (t: Tab) => void; addRating: (n: number) => void }) {
   const s = ratingSummary(data);
   const { area, hair } = useCrosshair();
-  const recent = data.rounds.slice(-50);
+  const real = realRounds(data);
+  const recent = real.slice(-50);
   const rate = (list: RoundEntry[]) => list.length ? Math.round((list.filter(r => r.won).length / list.length) * 100) : null;
   const winRate = rate(recent);
-  const mistakes = topMistakes(data.rounds);
+  const mistakes = topMistakes(real);
   const most = Math.max(1, ...mistakes.map(m => m.count));
 
   return (
@@ -156,22 +161,9 @@ function Overview({ data, go, addRating }: { data: AppData; go: (t: Tab) => void
             </dl>
           </>}
         </section>
-        <p className="privacy">Everything you enter stays on this PC. Nothing is sent online or to an AI service.</p>
+        <p className="privacy">Everything you enter stays on this PC. If you use the AI coach, the matches you ask it to look at are sent to Claude.</p>
       </div>
     </>
-  );
-}
-
-function Coach({ data, go }: { data: AppData; go: (t: Tab) => void }) {
-  const mistakes = topMistakes(data.rounds);
-  return (
-    <div className="page coach">
-      <div className="sight" aria-hidden="true"><i /><i /><i /><i /><b /></div>
-      <h1>The AI coach isn't connected yet</h1>
-      <p>It comes in a later version and will use the matches you track live. Nothing is uploaded today.</p>
-      <p>{mistakes.length ? <>For now, your most common tag is <strong>{mistakes[0].tag}</strong>, in {mistakes[0].count} {mistakes[0].count === 1 ? "round" : "rounds"}.</> : "For now, log your rounds. Your most common mistakes show up on the Overview page."}</p>
-      <button className="button primary" onClick={() => go("Journal")}><span>Log a round</span></button>
-    </div>
   );
 }
 

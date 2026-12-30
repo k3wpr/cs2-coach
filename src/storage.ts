@@ -15,6 +15,8 @@ export type RoundEntry = {
   kills?: number;
   died?: boolean;
   diedAt?: number; // seconds into the round
+  practice?: boolean; // kept out of the Overview numbers
+  tip?: string; // what the coach said after this round
 };
 
 export type MatchEntry = {
@@ -27,6 +29,17 @@ export type MatchEntry = {
   deaths: number;
   assists: number;
   finished: boolean;
+  practice?: boolean;
+  review?: Review;
+};
+
+export type Review = {
+  date: string;
+  shots: number;
+  summary: string;
+  strengths: string[];
+  problems: { title: string; detail: string; rounds: number[] }[];
+  drills: { title: string; detail: string }[];
 };
 
 // Pages pass a function, so a round logged live at the same moment is never overwritten.
@@ -40,6 +53,8 @@ export type AppData = {
   ratings: RatingEntry[];
   rounds: RoundEntry[];
   matches: MatchEntry[];
+  rankedShots: boolean; // take pictures in ranked matches, for the review afterwards
+  spent: { month: string; usd: number };
 };
 
 export const MAPS = ["Mirage", "Dust II", "Inferno", "Ancient", "Anubis", "Nuke", "Train"];
@@ -56,7 +71,9 @@ const defaults: AppData = {
   role: "Rifler",
   ratings: [],
   rounds: [],
-  matches: []
+  matches: [],
+  rankedShots: false,
+  spent: { month: "", usd: 0 }
 };
 
 export function loadData(): AppData {
@@ -98,6 +115,9 @@ export function ratingSummary(data: AppData) {
     : Math.max(0, Math.min(100, ((current - start) / Math.max(1, data.goal - start)) * 100));
   return { start, current, peak, progress, lastChange: current - previous, totalChange: current - start, toGo: Math.max(0, data.goal - current) };
 }
+
+// Matches against bots would skew the numbers.
+export const realRounds = (d: AppData) => d.rounds.filter(r => !r.practice);
 
 export function topMistakes(rounds: RoundEntry[]) {
   const recent = rounds.slice(-50);

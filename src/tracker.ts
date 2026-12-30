@@ -38,13 +38,14 @@ export type Live = {
   round: number | null; // the round being played, null once it is logged
   seenSelf: boolean; // your own player was seen this round, so this is not a demo or a spectated game
   liveSince: number | null;
+  practice: boolean; // set when the match starts and never changes during it
   continuous: boolean; // no trip to the menu since the match began
 };
 
 export const newLive = (): Live => ({
   status: "menu", mode: "", map: "", matchId: "", ct: 0, t: 0, side: null, phase: "", bomb: "",
   health: 100, armor: 0, money: 0, kills: 0, assists: 0, deaths: 0, roundKills: 0, died: false,
-  round: null, seenSelf: false, liveSince: null, continuous: false
+  round: null, seenSelf: false, liveSince: null, practice: false, continuous: false
 });
 
 export type Change = { round?: RoundEntry; match?: MatchEntry; drop?: string; started?: boolean };
@@ -65,10 +66,10 @@ const RESUME_MS = 20 * 60 * 1000;
 function resumable(saved: MatchEntry[], map: string, played: number, now: number) {
   const m = saved[saved.length - 1];
   const fresh = m && !m.finished && m.map === map && now - Date.parse(m.date) < RESUME_MS;
-  return fresh && m.mine + m.theirs <= played && m.mine + m.theirs > 0 ? m.id : "";
+  return fresh && m.mine + m.theirs <= played && m.mine + m.theirs > 0 ? m : null;
 }
 
-export function track(prev: Live, g: Gsi, now: number, saved: MatchEntry[]): { live: Live; change: Change } {
+export function track(prev: Live, g: Gsi, now: number, saved: MatchEntry[], practice = false): { live: Live; change: Change } {
   const l: Live = { ...prev };
   const change: Change = {};
   const map = g.map;
@@ -97,15 +98,17 @@ export function track(prev: Live, g: Gsi, now: number, saved: MatchEntry[]): { l
 
   // A new match: first one, another map, the score went back, or the last one had finished.
   const restarted = played < prev.ct + prev.t;
-  if (!over && (!prev.matchId || prev.map !== name || restarted || prev.status === "ended")) {
+  const rejoinedAtZero = !prev.continuous && played === 0 && prev.status !== "warmup";
+  if (!over && (!prev.matchId || prev.map !== name || restarted || rejoinedAtZero || prev.status === "ended")) {
     // A knife round or restart before the real start is not part of the match.
-    if (restarted && prev.continuous && prev.map === name && prev.ct + prev.t === 1 && played === 0) change.drop = prev.matchId;
+    if (restarted && prev.status === "live" && prev.continuous && prev.map === name && prev.ct + prev.t === 1 && played === 0) change.drop = prev.matchId;
     const resumed = resumable(saved, name, played, now);
-    Object.assign(l, newLive(), { mode: map.mode ?? "", matchId: resumed || newId(), continuous: true });
+    Object.assign(l, newLive(), { mode: map.mode ?? "", matchId: resumed?.id || newId(), practice: resumed ? !!resumed.practice : practice, continuous: true });
     change.started = true;
   }
   if (!l.matchId) return { live: { ...l, status: "menu" }, change }; // opened on the final scoreboard
 
+  l.continuous = true;
   l.map = name;
   l.ct = ct;
   l.t = t;
@@ -142,15 +145,19 @@ export function track(prev: Live, g: Gsi, now: number, saved: MatchEntry[]): { l
   if (finished && l.round !== null && l.seenSelf && l.side) {
     change.round = {
       id: newId(), date: new Date(now).toISOString(), map: name, round: l.round, side: l.side, won: winner === l.side,
-      tags: [], note: "", matchId: l.matchId, kills: l.roundKills, died: l.died, ...(l.diedAt === undefined ? {} : { diedAt: l.diedAt })
+      tags: [], note: "", matchId: l.matchId, kills: l.roundKills, died: l.died, ...(l.diedAt === undefined ? {} : { diedAt: l.diedAt }), ...(l.practice ? { practice: true } : {})
     };
     l.round = null;
   }
   if (l.side && (change.round || (newRound && self) || (over && prev.status !== "ended")) && played > 0) {
     change.match = {
       id: l.matchId, date: new Date(now).toISOString(), map: name, ...score(l),
-      kills: l.kills, deaths: l.deaths, assists: l.assists, finished: over
+      kills: l.kills, deaths: l.deaths, assists: l.assists, finished: over, ...(l.practice ? { practice: true } : {})
     };
   }
   return { live: l, change };
 }
+
+// The coach may only speak during a practice match. In a real one it stays silent to the end.
+export const coachMayTalk = (l: Live) => l.practice && l.status === "live";
+export const rankedInProgress = (l: Live, online: boolean) => online && l.status === "live" && !l.practice;

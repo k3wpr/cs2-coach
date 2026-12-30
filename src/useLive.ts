@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { call } from "./backend";
 import { AppData, Update } from "./storage";
-import { Gsi, Live, newLive, track } from "./tracker";
+import { Change, Gsi, Live, newLive, track } from "./tracker";
 
 export type LiveStatus = { error: string | null; config: string | null };
 const SILENT_MS = 40_000; // CS2 checks in every 15 seconds while it is open
 
-export function useLive(data: React.RefObject<AppData>, update: Update, onStart: () => void) {
+export function useLive(data: React.RefObject<AppData>, update: Update, practice: () => boolean, follow: (prev: Live, next: Live, change: Change) => void, onQuiet: () => void, onStart: () => void) {
   const [live, setLive] = useState<Live>(newLive);
   const [status, setStatus] = useState<LiveStatus | null>(null);
   const [online, setOnline] = useState(false);
@@ -15,12 +16,15 @@ export function useLive(data: React.RefObject<AppData>, update: Update, onStart:
   const lastSeen = useRef(0);
   const start = useRef(onStart);
   start.current = onStart;
+  const wantsPractice = useRef(practice);
+  wantsPractice.current = practice;
 
   const receive = useCallback((g: Gsi) => {
     const now = Date.now();
     lastSeen.current = now;
     setOnline(true);
-    const { live: next, change } = track(state.current, g, now, data.current!.matches);
+    const prev = state.current;
+    const { live: next, change } = track(prev, g, now, data.current!.matches, wantsPractice.current());
     state.current = next;
     setLive(next);
     const { round, match, drop } = change;
@@ -36,17 +40,21 @@ export function useLive(data: React.RefObject<AppData>, update: Update, onStart:
         return { ...d, rounds, matches };
       });
     }
+    follow(prev, next, change);
     if (change.started) start.current();
-  }, [data, update]);
+  }, [data, update, follow]);
 
   const refresh = useCallback(async () => {
-    if (isTauri()) setStatus(await invoke<LiveStatus>("live_status"));
-    else setStatus({ error: null, config: (window as { demoConfig?: string }).demoConfig ?? null });
+    setStatus(await call<LiveStatus>("live_status").catch(() => ({ error: null, config: null })));
   }, []);
 
   useEffect(() => {
     refresh();
-    const timer = setInterval(() => setOnline(Date.now() - lastSeen.current < SILENT_MS), 5000);
+    const timer = setInterval(() => {
+      const on = Date.now() - lastSeen.current < SILENT_MS;
+      setOnline(on);
+      if (!on) onQuiet();
+    }, 5000);
     // In a plain browser there is no CS2, so a "gsi" window event stands in for it.
     const fake = (e: Event) => receive((e as CustomEvent<Gsi>).detail);
     window.addEventListener("gsi", fake);
@@ -56,19 +64,18 @@ export function useLive(data: React.RefObject<AppData>, update: Update, onStart:
       window.removeEventListener("gsi", fake);
       off?.then(stop => stop());
     };
-  }, [receive, refresh]);
+  }, [receive, refresh, onQuiet]);
 
   // Returns an error message, or nothing when it worked.
   const connect = async (folder?: string) => {
-    if (!isTauri()) return "This only works in the installed app.";
     try {
-      await invoke("connect_cs2", { folder: folder ?? null });
+      await call("connect_cs2", { folder: folder ?? null });
       await refresh();
     } catch (e) { return String(e); }
   };
   const disconnect = async () => {
     try {
-      await invoke("disconnect_cs2");
+      await call("disconnect_cs2");
       await refresh();
     } catch (e) { return String(e); }
   };

@@ -1,16 +1,19 @@
 import { useState } from "react";
 import { Bomb } from "lucide-react";
+import { ReviewButton, Toggle } from "./CoachPage";
 import { DeleteButton, RatingForm } from "./RatingPage";
 import RoundStrip, { StripKey } from "./RoundStrip";
 import { AppData, formatDate, GOOD_TAGS, ratingSummary, RoundEntry, TAGS, Update } from "./storage";
 import { Live, score } from "./tracker";
+import { Coach } from "./useCoach";
 import { LiveLink } from "./useLive";
 
-type Props = { data: AppData; update: Update; addRating: (n: number) => void; link: LiveLink };
+type Props = { data: AppData; update: Update; addRating: (n: number) => void; link: LiveLink; coach: Coach; openCoach: () => void };
 
-export default function LivePage({ data, update, addRating, link }: Props) {
+export default function LivePage({ data, update, addRating, link, coach, openCoach }: Props) {
   const { live, status, online } = link;
   const showMatch = live.status === "ended" || (online && live.status === "live");
+  const saved = data.matches.find(m => m.id === live.matchId);
   const rounds = data.rounds.filter(r => r.matchId && r.matchId === live.matchId);
 
   if (status?.error) return <div className="page"><h1>Live tracking couldn't start</h1><p className="lead">{status.error}</p></div>;
@@ -18,7 +21,11 @@ export default function LivePage({ data, update, addRating, link }: Props) {
 
   return (
     <>
-      {showMatch ? <Scoreboard live={live} rounds={rounds} data={data} addRating={addRating} /> : <Waiting live={live} online={online} />}
+      {showMatch ? <Scoreboard live={live} rounds={rounds} data={data} addRating={addRating} /> : <Waiting live={live} online={online}><PracticeSwitch coach={coach} openCoach={openCoach} /></Waiting>}
+      {showMatch && live.status === "live" && (live.practice ? <TipPanel coach={coach} live={live} openCoach={openCoach} />
+        : <div className="page tip-page"><p className="coach-off">Tracking only. The coach stays off until this match ends.</p></div>)}
+      {live.status === "ended" && saved && coach.hasKey && <div className="page tip-page after"><ReviewButton m={saved} coach={coach} locked={false} />{saved.review && <button className="button" onClick={openCoach}><span>Read the review</span></button>}</div>}
+      {live.status === "ended" && coach.hasKey && <div className="page tip-page"><PracticeSwitch coach={coach} openCoach={openCoach} /></div>}
       {showMatch && rounds.length > 0 && <TagRounds key={live.matchId} rounds={rounds} update={update} />}
       <Matches data={data} update={update} />
       {status?.config && <Connection link={link} />}
@@ -54,7 +61,7 @@ function Setup({ link }: { link: LiveLink }) {
   );
 }
 
-function Waiting({ live, online }: { live: Live; online: boolean }) {
+function Waiting({ live, online, children }: { live: Live; online: boolean; children: React.ReactNode }) {
   const [title, text] = !online ? ["Waiting for CS2", "Start CS2. If it was already open when you connected, restart it once so it picks up the connection."]
     : live.status === "warmup" ? [`Warmup on ${live.map}`, "Logging starts with the first round."]
     : live.status === "untracked" ? [`Playing on ${live.map}`, "This mode isn't logged. Only competitive matches are."]
@@ -63,6 +70,32 @@ function Waiting({ live, online }: { live: Live; online: boolean }) {
     <div className="page coach waiting">
       <div className={`sight ${online ? "" : "searching"}`} aria-hidden="true"><i /><i /><i /><i /><b /></div>
       <h1>{title}</h1><p>{text}</p>
+      {children}
+    </div>
+  );
+}
+
+function PracticeSwitch({ coach, openCoach }: { coach: Coach; openCoach: () => void }) {
+  if (!coach.hasKey) return <button className="button" onClick={openCoach}><span>Set up the AI coach</span></button>;
+  return (
+    <div className="practice-switch">
+      <Toggle id="practice" on={coach.practice} onChange={coach.setPractice} label="Next match is practice against bots"
+        hint="The coach watches your screen and gives you a tip here after each round. Leave this off for ranked and FACEIT. It switches off when the match ends." />
+    </div>
+  );
+}
+
+function TipPanel({ coach, live, openCoach }: { coach: Coach; live: Live; openCoach: () => void }) {
+  const t = coach.tip?.matchId === live.matchId ? coach.tip : null;
+  if (!coach.hasKey) return <div className="page tip-page"><button className="button" onClick={openCoach}><span>Set up the AI coach</span></button></div>;
+  return (
+    <div className="page tip-page">
+      <section className={`tip-panel ${t && !t.tip && !t.error ? "thinking" : ""}`} aria-live="polite" key={t ? `${t.round}${t.tip ? "t" : ""}` : "none"}>
+        {!t ? <><h2>Coach is watching</h2><p>Your first tip comes after this round.</p></>
+          : t.error ? <><h2>No tip for round {t.round}</h2><p>{t.error}</p></>
+          : !t.tip ? <h2>Looking at round {t.round}</h2>
+          : <><h2>{t.tip.headline}</h2><p>{t.tip.why}</p><p><b>Next round:</b> {t.tip.next}</p></>}
+      </section>
     </div>
   );
 }
@@ -159,7 +192,7 @@ function Matches({ data, update }: { data: AppData; update: Update }) {
           {data.matches.slice(-20).reverse().map(m => (
             <div className="row match-row" key={m.id}>
               <b className={m.mine > m.theirs ? "good" : m.mine < m.theirs ? "bad" : ""}>{m.mine}:{m.theirs}</b>
-              <span>{m.map}{!m.finished && <span className="muted"> (not finished)</span>}</span>
+              <span>{m.map}{m.practice && <span className="muted"> (practice)</span>}{!m.finished && <span className="muted"> (not finished)</span>}</span>
               <span className="row-text">{m.kills} kills, {m.deaths} deaths, {m.assists} assists</span>
               <span className="muted">{formatDate(m.date)}</span>
               <DeleteButton onDelete={() => remove(m.id)} />
