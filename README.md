@@ -1,4 +1,4 @@
-# CS2 Coach — Phase 2
+# CS2 Coach — Phase 3
 
 A Windows desktop application foundation for a personal Counter-Strike 2 coaching companion.
 
@@ -14,9 +14,18 @@ A Windows desktop application foundation for a personal Counter-Strike 2 coachin
 - Round-end journal with quick tags and notes
 - Entries saved on this PC (no cloud)
 
+## Live tracking (Phase 3)
+
+The Live page uses CS2's Game State Integration. **Connect CS2** writes `gamestate_integration_cs2coach.cfg` to the game's `cfg` folder. CS2 reads it at launch and sends your own match data to `127.0.0.1:31982`, on this PC only, with a private key the app checks.
+
+- Competitive rounds are logged with side, result, kills, and time of death. Other modes are ignored.
+- CS2 does not send your Premier rating, so the app asks for it when a match ends.
+- **Disconnect CS2** removes the file.
+- Watching a demo of your own match while the app is open can log it again. Delete it under Tracked matches.
+
 ## Not included yet
 
-This Phase 1 build does **not** capture gameplay, connect to CS2, record match data, or send anything to a cloud AI provider. Those features are planned for later phases and will require explicit configuration and privacy controls.
+This build does **not** record video or send anything to a cloud AI provider. Those features are planned for later phases and will require explicit configuration and privacy controls.
 
 ## Requirements on Windows
 
@@ -49,7 +58,7 @@ Installers are generated under:
 ## Notes
 
 - Data is stored in the app's local web storage on this PC. There is no backup or export yet.
-- Ratings and rounds are typed in by hand. The dashboard focus list counts the tags you pick.
+- Ratings are typed in by hand. Rounds can be typed in or tracked live. The dashboard focus list counts the tags you pick.
 - No game files are modified and no game process memory is read.
 
 ## Build the Windows installer with GitHub Actions
