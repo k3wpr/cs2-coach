@@ -1,4 +1,4 @@
-# CS2 Coach — Phase 3
+# CS2 Coach — Phase 4
 
 A Windows desktop application foundation for a personal Counter-Strike 2 coaching companion.
 
@@ -23,9 +23,18 @@ The Live page uses CS2's Game State Integration. **Connect CS2** writes `gamesta
 - **Disconnect CS2** removes the file.
 - Watching a demo of your own match while the app is open can log it again. Delete it under Tracked matches.
 
+## AI coach (Phase 4)
+
+Needs a Claude API key, saved in Windows Credential Manager. The model is `claude-sonnet-5-6`, set in `src-tauri/src/coach.rs`.
+
+- **Ranked matches:** the coach is silent and sends nothing until the match ends. Afterwards, **Review this match** writes a review from your stats, plus screenshots if you turned them on for ranked.
+- **Practice against bots:** turn on the practice switch on the Live page before the match. The app captures CS2 every 1.5 seconds, keeps up to 6 pictures a round, and shows a tip after each round. The switch turns off when the match ends.
+- Pictures are taken only while CS2 is the window in front, stay in memory, and are never written to disk. The app does not open the CS2 process.
+- CS2 does not tell the app whether a match is ranked, so the practice switch decides.
+
 ## Not included yet
 
-This build does **not** record video or send anything to a cloud AI provider. Those features are planned for later phases and will require explicit configuration and privacy controls.
+This build does not record video.
 
 ## Requirements on Windows
 
